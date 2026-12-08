@@ -131,6 +131,7 @@ include-in-header:
     </style>
 ---
 
+
 ```{=html}
 <div class="nn-layout">
 
@@ -309,7 +310,7 @@ include-in-header:
   // 2. Метрики и палитры
   const METRICS = {
     green: {
-      key: 'green', label: 'Доля зелени в изохроне', axis: 'Доля зелени в изохроне, %',
+      key: 'green', label: 'Доля зелени в ячейке', axis: 'Доля зелени в ячейке, %',
       stops: ['#edf8e9', '#bae4b3', '#74c476', '#31a354', '#006d2c'], accent: '#238b45',
       fmt: v => `${(v * 100).toFixed(1)}%`, scaleVal: v => v * 100
     },
