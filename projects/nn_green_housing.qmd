@@ -1,11 +1,11 @@
 ---
 title: "Зелёные зоны и стоимость жилья"
 subtitle: "Вторичный рынок недвижиости в Нижнем Новгороде"
-date: 2025-11-18
+date: 2026-12-01
 categories: ["map", "web", "Python", "parsing", "Plotly", "H3"]
-image: ../images/nn_cian_2.png
+image: ../images/nn_cian_4.png
 description: >
-  Исследование взаимосвязи между стоимостью жилья и наличием зелёных зон
+  Исследование взаимосвязи между стоимостью жилья и наличием зелёных зон [дашборд] 
 format:
   html:
     theme: cosmo
