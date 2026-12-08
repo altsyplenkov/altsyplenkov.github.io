@@ -47,7 +47,7 @@ comments: false
     </p>
 
     <p>
-        В настоящее время я заканчиваю обучение на 4 курсе бакалавриата Московского государственного университета имени М. В. Ломоносова, <a href="https://www.eng.geogr.msu.ru/?changed_lang=true" target="_blank" style="color:#2b6cb0; text-decoration:none;"> географический факультет</a>, по направлению <a href="https://carto.geogr.msu.ru/site/" target="_blank" style="color:#2b6cb0; text-decoration:none;"><em>«Картография и геоинформатика»</em></a>.
+        В настоящее время я являюсь выпускником бакалавриата Московского государственного университета имени М. В. Ломоносова, <a href="https://www.eng.geogr.msu.ru/?changed_lang=true" target="_blank" style="color:#2b6cb0; text-decoration:none;"> географический факультет</a>, по направлению <a href="https://carto.geogr.msu.ru/site/" target="_blank" style="color:#2b6cb0; text-decoration:none;"><em>«Картография и геоинформатика»</em></a>.
     </p>
 
 <div style="margin-bottom: 0;">

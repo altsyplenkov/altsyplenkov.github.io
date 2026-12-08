@@ -1,0 +1,791 @@
+---
+title: "Зелёные зоны и стоимость жилья"
+subtitle: "Вторичный рынок недвижиости в Нижнем Новгороде"
+date: 2025-11-18
+categories: ["map", "web", "Python", "parsing", "Plotly", "H3"]
+image: ../images/nn_cian_2.png
+description: >
+  Исследование взаимосвязи между стоимостью жилья и наличием зелёных зон
+format:
+  html:
+    theme: cosmo
+    page-layout: full
+    toc: false
+resources:
+  - nn_cells.json
+  - nn_districts.geojson
+  - nn_points.geojson
+include-in-header:
+  text: |
+    <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+    <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+    <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+    <style>
+      .nn-layout {
+        display: grid;
+        grid-template-columns: 285px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+      }
+      .nn-sidebar {
+        position: sticky;
+        top: 12px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 14px;
+      }
+      .nn-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+      .nn-kpis {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+      }
+      .nn-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 12px;
+        min-width: 0;
+      }
+      .nn-card > h3 {
+        margin: 0 0 8px;
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #1f2933;
+      }
+      .kpi-box { display: flex; flex-direction: column; justify-content: center; height: 100%; }
+      .kpi-val { font-size: 1.45rem; font-weight: 700; line-height: 1.2; color: #1f2933; }
+      .kpi-lbl { font-size: 0.78rem; color: #66727f; margin-top: 3px; }
+      .sidebar-group { margin-bottom: 14px; }
+      .sidebar-group label {
+        display: block; font-size: 0.82rem; font-weight: 600; color: #334155; margin-bottom: 4px;
+      }
+      .sidebar-note {
+        font-size: 0.75rem; color: #64748b; line-height: 1.4;
+        margin-top: 16px; padding-top: 12px; border-top: 1px solid #e2e8f0;
+      }
+      #map { width: 100%; height: 480px; border-radius: 6px; }
+      .map-legend {
+        display: flex; align-items: center; gap: 10px; padding-top: 8px;
+        font-size: 0.8rem; color: #475569;
+      }
+      .ramp-bar {
+        flex: 0 0 150px; height: 10px; border-radius: 5px;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+      }
+      .inline-ctl {
+        display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 0.82rem;
+      }
+      .inline-ctl select { max-width: 260px; }
+      #scatter { width: 100%; height: 280px; }
+      #corr { width: 100%; height: 280px; }
+      .nn-charts { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; }
+      .maplibregl-popup-content {
+        font-family: inherit; font-size: 12.5px; line-height: 1.45;
+        padding: 10px 12px; border-radius: 8px;
+      }
+      .pop-title { font-weight: 700; font-size: 13px; margin-bottom: 4px; color: #0f172a; }
+      .pop-h3 { font-family: monospace; font-size: 11px; color: #64748b; margin-bottom: 6px; }
+      .pop-grid { display: grid; grid-template-columns: auto auto; gap: 2px 12px; }
+      .pop-grid span:nth-child(odd) { color: #64748b; }
+      .pop-grid span:nth-child(even) { font-weight: 600; text-align: right; }
+
+      /* Растягиваем сетку Quarto на всю ширину окна с полями по 16px */
+      @media (min-width: 992px) {
+        html body #quarto-content.page-columns {
+          grid-template-columns:
+            [screen-start] 56px   /* ← левое поле (было 16px) */
+            [screen-start-inset page-start] 0px
+            [page-start-inset] 0px
+            [body-start-outset] 0px
+            [body-start] minmax(0px, 1fr)
+            [body-end] 0px
+            [body-end-outset] 0px
+            [page-end-inset] 0px
+            [page-end] 56px      /* ← правое поле (было 16px) */
+            [screen-end] !important;
+          column-gap: 0px !important;
+        }
+        html body #quarto-content > main.content,
+        html body #quarto-document-content {
+          max-width: none !important;
+          width: 100% !important;
+          padding-left: 0 !important;
+          padding-right: 0 !important;
+        }
+      }
+
+      @media (max-width: 1000px) {
+        .nn-layout { grid-template-columns: 1fr; }
+        .nn-sidebar { position: static; }
+        .nn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .nn-charts { grid-template-columns: 1fr; }
+      }
+      @media (max-width: 991.98px) {
+        #quarto-content {
+          padding-left: 12px !important;
+          padding-right: 12px !important;
+        }
+      }
+    </style>
+---
+
+```{=html}
+<div class="nn-layout">
+
+<div class="nn-sidebar">
+
+<div class="sidebar-group">
+  <label for="metric">Метрика карты (Uber H3)</label>
+  <select id="metric" class="form-select form-select-sm"></select>
+</div>
+
+<div class="sidebar-group">
+  <label for="district">Административный район</label>
+  <select id="district" class="form-select form-select-sm"></select>
+</div>
+
+<div class="sidebar-group">
+  <label for="pmin">Мин. цена: <span id="pminLbl">—</span> ₽/м²</label>
+  <input type="range" id="pmin" class="form-range" />
+</div>
+
+<div class="sidebar-group">
+  <label for="pmax">Макс. цена: <span id="pmaxLbl">—</span> ₽/м²</label>
+  <input type="range" id="pmax" class="form-range" />
+</div>
+
+<div class="sidebar-group form-check">
+  <input type="checkbox" id="reliable" class="form-check-input" />
+  <label class="form-check-label" for="reliable" style="font-weight:400;">
+    <div>Только надёжные ячейки</div>
+    <div>(≥ 4 объявлений)</div>
+  </label>
+</div>
+
+<div class="sidebar-group form-check">
+  <input type="checkbox" id="show-points" class="form-check-input" checked />
+  <label class="form-check-label" for="show-points" style="font-weight:400;">
+    Точки объявлений
+  </label>
+</div>
+
+<div class="sidebar-group form-check">
+  <input type="checkbox" id="show-districts" class="form-check-input" checked />
+  <label class="form-check-label" for="show-districts" style="font-weight:400;">
+    Границы районов
+  </label>
+</div>
+
+<div class="sidebar-note">
+  <p>
+    <strong>Источники данных:</strong><br>
+    Вторичный рынок жилья: ДомКлик; граф улично-дорожной сети, парки и POI: OpenStreetMap.
+  </p>
+  <p>
+    <strong>Методика:</strong><br>
+    Пешеходная доступность рассчитана по графу OSMnx (скорость 4.8 км/ч), агрегация — сетка Uber H3 (res 8).
+  </p>
+</div>
+
+</div>
+
+<div class="nn-main">
+
+<div class="nn-card">
+  <h3>Пространственное распределение показателей по ячейкам H3</h3>
+  <div id="map"></div>
+  <div class="map-legend">
+    <span id="legLabel" style="font-weight:600;"></span>
+    <div class="ramp-bar" id="legRamp"></div>
+    <span id="legRange"></span>
+  </div>
+</div>
+
+<div class="nn-charts">
+  <div class="nn-card">
+    <h3>Цена ↔ доступность и зелёная инфраструктура</h3>
+    <div class="inline-ctl">
+      <label for="xmetric" style="font-weight:600; color:#475569;">Ось X:</label>
+      <select id="xmetric" class="form-select form-select-sm"></select>
+    </div>
+    <div id="scatter"></div>
+  </div>
+  <div class="nn-card">
+    <h3>Корреляции с ценой за м² (Пирсон)</h3>
+    <div id="corr"></div>
+  </div>
+</div>
+
+</div>
+</div>
+```
+
+```{=html}
+<script>
+(function() {
+  // 1. Загрузка локальных данных: ячейки H3 (атрибуты + геометрия), районы, точки объявлений
+  let ALL_CELLS = [];
+  let ALL_DISTRICTS = { type: 'FeatureCollection', features: [] };
+  let ALL_POINTS = { type: 'FeatureCollection', features: [] };
+  const INLINE_DATA = null;
+  let rawData = INLINE_DATA;
+
+  const median = arr => {
+    const s = arr.filter(v => v !== null && v !== undefined && !Number.isNaN(v)).sort((a, b) => a - b);
+    if (!s.length) return null;
+    const m = Math.floor(s.length / 2);
+    return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+  };
+
+  const quantile = (arr, q) => {
+    const s = arr.filter(v => v !== null && v !== undefined && !Number.isNaN(v)).sort((a, b) => a - b);
+    if (!s.length) return 0;
+    const pos = (s.length - 1) * q;
+    const base = Math.floor(pos);
+    const rest = pos - base;
+    return s[base + 1] !== undefined ? s[base] + rest * (s[base + 1] - s[base]) : s[base];
+  };
+
+  const hexToRgb = hex => {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+
+  const sampleRamp = (val, stops, minV, maxV) => {
+    if (val === null || val === undefined || Number.isNaN(val)) return '#cbd5e1';
+    const t = maxV > minV ? Math.max(0, Math.min(1, (val - minV) / (maxV - minV))) : 0.5;
+    const scaled = t * (stops.length - 1);
+    const idx = Math.floor(scaled);
+    const frac = scaled - idx;
+    const c1 = hexToRgb(stops[idx]);
+    const c2 = hexToRgb(stops[Math.min(stops.length - 1, idx + 1)]);
+    const r = Math.round(c1[0] + (c2[0] - c1[0]) * frac);
+    const g = Math.round(c1[1] + (c2[1] - c1[1]) * frac);
+    const b = Math.round(c1[2] + (c2[2] - c1[2]) * frac);
+    return `rgb(${r},${g},${b})`;
+  };
+
+  const pearson = (xs, ys) => {
+    const pairs = [];
+    for (let i = 0; i < xs.length; i++) {
+      if (xs[i] !== null && xs[i] !== undefined && ys[i] !== null && ys[i] !== undefined
+          && !Number.isNaN(xs[i]) && !Number.isNaN(ys[i])) {
+        pairs.push([xs[i], ys[i]]);
+      }
+    }
+    const n = pairs.length;
+    if (n < 3) return 0;
+    const mx = pairs.reduce((s, p) => s + p[0], 0) / n;
+    const my = pairs.reduce((s, p) => s + p[1], 0) / n;
+    let num = 0, dx2 = 0, dy2 = 0;
+    for (const [x, y] of pairs) {
+      const dx = x - mx, dy = y - my;
+      num += dx * dy;
+      dx2 += dx * dx;
+      dy2 += dy * dy;
+    }
+    return dx2 && dy2 ? num / Math.sqrt(dx2 * dy2) : 0;
+  };
+
+  const olsLine = (xs, ys) => {
+    const n = xs.length;
+    if (n < 2) return null;
+    const mx = xs.reduce((a, b) => a + b, 0) / n;
+    const my = ys.reduce((a, b) => a + b, 0) / n;
+    let num = 0, den = 0;
+    for (let i = 0; i < n; i++) {
+      num += (xs[i] - mx) * (ys[i] - my);
+      den += (xs[i] - mx) ** 2;
+    }
+    if (!den) return null;
+    const slope = num / den;
+    const intercept = my - slope * mx;
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    return { x: [minX, maxX], y: [intercept + slope * minX, intercept + slope * maxX] };
+  };
+
+  // 2. Метрики и палитры
+  const METRICS = {
+    green: {
+      key: 'green', label: 'Доля зелени в изохроне', axis: 'Доля зелени в изохроне, %',
+      stops: ['#edf8e9', '#bae4b3', '#74c476', '#31a354', '#006d2c'], accent: '#238b45',
+      fmt: v => `${(v * 100).toFixed(1)}%`, scaleVal: v => v * 100
+    },
+    price: {
+      key: 'price', label: 'Медиана цены, ₽/м²', axis: 'Цена, ₽/м²',
+      stops: ['#fef0d9', '#fdcc8a', '#fc8d59', '#e34a33', '#b30000'], accent: '#d7301f',
+      fmt: v => `${Math.round(v).toLocaleString('ru-RU')} ₽`, scaleVal: v => v
+    },
+    park_time: {
+      key: 'park_time', label: 'Время пешком до парка, мин', axis: 'Время до парка, мин',
+      stops: ['#1b7837', '#7fbf7b', '#fee08b', '#f46d43', '#a50026'], accent: '#2b8cbe',
+      fmt: v => `${v.toFixed(1)} мин`, scaleVal: v => v
+    },
+    kremlin: {
+      key: 'kremlin', label: 'Расстояние до Кремля, км', axis: 'Расстояние до Кремля, км',
+      stops: ['#54278f', '#756bb1', '#9e9ac8', '#cbc9e2', '#f2f0f7'], accent: '#6a51a3',
+      fmt: v => `${v.toFixed(1)} км`, scaleVal: v => v
+    },
+    poi_density: {
+      key: 'poi_density', label: 'Плотность POI, ед./км²', axis: 'Плотность POI, ед./км²',
+      stops: ['#eff3ff', '#bdd7e7', '#6baed6', '#3182bd', '#08519c'], accent: '#2171b5',
+      fmt: v => `${v.toFixed(1)}`, scaleVal: v => v
+    }
+  };
+  const X_FACTORS = ['green', 'park_time', 'kremlin', 'poi_density'];
+
+  let map = null;
+  let mapReady = false;
+  let lastDistrict = 'Все районы';
+
+  let elMetric, elDistrict, elPmin, elPmax, elPminLbl, elPmaxLbl, elReliable, elXmetric,
+      elShowPoints, elShowDistricts;
+
+  function collectEls() {
+    elMetric = document.getElementById('metric');
+    elDistrict = document.getElementById('district');
+    elPmin = document.getElementById('pmin');
+    elPmax = document.getElementById('pmax');
+    elPminLbl = document.getElementById('pminLbl');
+    elPmaxLbl = document.getElementById('pmaxLbl');
+    elReliable = document.getElementById('reliable');
+    elXmetric = document.getElementById('xmetric');
+    elShowPoints = document.getElementById('show-points');
+    elShowDistricts = document.getElementById('show-districts');
+    return [elMetric, elDistrict, elPmin, elPmax, elPminLbl, elPmaxLbl, elReliable,
+            elXmetric, elShowPoints, elShowDistricts].every(Boolean);
+  }
+
+  // 3. Карта MapLibre GL JS (CARTO Positron с фолбэком на OSM)
+  async function initMap() {
+    const NN_CENTER = [44.002, 56.326];
+    const NN_ZOOM = 9.8;
+    // Ключ CARTO ограничен доменом: для сайта и для localhost — разные ключи.
+    const SITE_CARTO_KEY = 'cb1_5k92_1_9825d4bdb2bf0975d78bb6a5';
+    const LOCAL_CARTO_KEY = 'cb1_5k92_2_6509891af24f49edd953dcbc';
+    const isLocal = ['localhost', '127.0.0.1', '[::1]', ''].includes(window.location.hostname)
+      || window.location.protocol === 'file:';
+    const CARTO_API_KEY = isLocal ? LOCAL_CARTO_KEY : SITE_CARTO_KEY;
+    const keySuffix = `?key=${encodeURIComponent(CARTO_API_KEY)}`;
+
+    const CARTO_TILES = [
+      `https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png${keySuffix}`,
+      `https://b.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png${keySuffix}`,
+      `https://c.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png${keySuffix}`,
+      `https://d.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png${keySuffix}`
+    ];
+    const OSM_TILES = ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'];
+
+    // Ключ CARTO привязан к домену сайта: на localhost он отдаёт 403.
+    // Проверяем один тайл и при ошибке берём OSM, чтобы карта не была пустой.
+    const cartoOk = await new Promise(resolve => {
+      const img = new Image();
+      const timer = setTimeout(() => resolve(false), 4000);
+      img.onload = () => { clearTimeout(timer); resolve(true); };
+      img.onerror = () => { clearTimeout(timer); resolve(false); };
+      img.src = `https://a.basemaps.cartocdn.com/light_all/9/295/150.png${keySuffix}`;
+    });
+    const basemapTiles = cartoOk ? CARTO_TILES : OSM_TILES;
+    if (!cartoOk) console.warn('CARTO недоступен из этого домена (403) — используется подложка OSM');
+
+    map = new maplibregl.Map({
+      container: 'map',
+      center: NN_CENTER,
+      zoom: NN_ZOOM,
+      style: {
+        version: 8,
+        sources: {
+          basemap: {
+            type: 'raster',
+            tiles: basemapTiles,
+            tileSize: 256,
+            attribution: cartoOk ? '© OpenStreetMap contributors, © CARTO' : '© OpenStreetMap contributors'
+          }
+        },
+        layers: [{ id: 'basemap', type: 'raster', source: 'basemap' }]
+      }
+    });
+    map.addControl(new maplibregl.NavigationControl(), 'top-right');
+
+    map.on('load', () => {
+      map.addSource('h3-cells', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({
+        id: 'h3-fill', type: 'fill', source: 'h3-cells',
+        paint: {
+          'fill-color': ['get', 'fillColor'],
+          'fill-opacity': ['case', ['get', 'active'], 0.78, 0.14]
+        }
+      });
+      map.addLayer({
+        id: 'h3-outline', type: 'line', source: 'h3-cells',
+        paint: {
+          'line-color': '#ffffff',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.35, 13, 1.1],
+          'line-opacity': 0.7
+        }
+      });
+      map.addLayer({
+        id: 'h3-hover', type: 'line', source: 'h3-cells',
+        filter: ['==', ['get', 'h3'], ''],
+        paint: { 'line-color': '#0f172a', 'line-width': 2.2 }
+      });
+
+      // Границы административных районов — только контур
+      map.addSource('districts', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({
+        id: 'districts-outline', type: 'line', source: 'districts',
+        paint: { 'line-color': '#37474f', 'line-width': 1.6, 'line-opacity': 0.9 }
+      });
+
+      // Точки объявлений
+      map.addSource('listings', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      map.addLayer({
+        id: 'listings-points', type: 'circle', source: 'listings',
+        paint: {
+          'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 1.7, 13, 4],
+          'circle-color': '#111827',
+          'circle-opacity': 0.32,
+          'circle-stroke-width': 0,
+          'circle-stroke-color': '#ffffff'
+        }
+      });
+
+      map.on('mousemove', 'h3-fill', e => {
+        map.getCanvas().style.cursor = 'pointer';
+        const h3Id = e.features?.[0]?.properties?.h3 || '';
+        map.setFilter('h3-hover', ['==', ['get', 'h3'], h3Id]);
+      });
+      map.on('mouseleave', 'h3-fill', () => {
+        map.getCanvas().style.cursor = '';
+        map.setFilter('h3-hover', ['==', ['get', 'h3'], '']);
+      });
+
+      map.on('click', 'h3-fill', e => {
+        const p = e.features?.[0]?.properties;
+        if (!p) return;
+        const priceTxt = p.price !== null && p.price !== undefined
+          ? `${Math.round(Number(p.price)).toLocaleString('ru-RU')} ₽/м²` : 'нет данных';
+        const parkTxt = p.park_time !== null && p.park_time !== undefined
+          ? `${Number(p.park_time).toFixed(1)} мин` : '—';
+        const kremlinTxt = p.kremlin !== null && p.kremlin !== undefined
+          ? `${Number(p.kremlin).toFixed(1)} км` : '—';
+        const greenTxt = p.green !== null && p.green !== undefined
+          ? `${(Number(p.green) * 100).toFixed(1)}%` : '—';
+        const poiTxt = p.poi_density !== null && p.poi_density !== undefined
+          ? `${Number(p.poi_density).toFixed(1)} ед./км²` : '—';
+        const countTxt = p.listings_count !== null && p.listings_count !== undefined
+          ? `${p.listings_count} (домов: ${p.buildings_count ?? '—'})` : '0';
+
+        new maplibregl.Popup({ maxWidth: '280px' })
+          .setLngLat(e.lngLat)
+          .setHTML(`
+            <div class="pop-title">${p.district || 'Район не указан'}</div>
+            <div class="pop-h3">H3: ${p.h3}</div>
+            <div class="pop-grid">
+              <span>Медиана цены:</span><span>${priceTxt}</span>
+              <span>Объявлений:</span><span>${countTxt}</span>
+              <span>Доля зелени:</span><span>${greenTxt}</span>
+              <span>До парка пешком:</span><span>${parkTxt}</span>
+              <span>До Кремля:</span><span>${kremlinTxt}</span>
+              <span>Плотность POI:</span><span>${poiTxt}</span>
+            </div>
+          `)
+          .addTo(map);
+      });
+
+      map.on('click', 'listings-points', e => {
+        const p = e.features?.[0]?.properties;
+        if (!p) return;
+        const priceTxt = p.price !== null && p.price !== undefined
+          ? `${Math.round(Number(p.price)).toLocaleString('ru-RU')} ₽/м²` : 'нет данных';
+        const num = (v, d, suffix) => (v === null || v === undefined) ? '—' : `${Number(v).toFixed(d)}${suffix}`;
+        new maplibregl.Popup({ maxWidth: '280px' })
+          .setLngLat(e.lngLat)
+          .setHTML(`
+            <div class="pop-title">Объявление</div>
+            <div class="pop-h3">${p.district || 'Район не указан'}</div>
+            <div class="pop-grid">
+              <span>Цена:</span><span>${priceTxt}</span>
+              <span>До парка пешком:</span><span>${num(p.tpark, 1, ' мин')}</span>
+              <span>Доля зелени:</span><span>${p.gshare === null || p.gshare === undefined ? '—' : (Number(p.gshare) * 100).toFixed(1) + '%'}</span>
+              <span>До Кремля:</span><span>${num(p.dkrem, 0, ' м')}</span>
+              <span>До метро:</span><span>${num(p.dmetro, 0, ' м')}</span>
+              <span>POI в 800 м:</span><span>${num(p.poi, 0, '')}</span>
+              <span>Индекс Шеннона:</span><span>${num(p.shannon, 2, '')}</span>
+            </div>
+          `)
+          .addTo(map);
+      });
+
+      mapReady = true;
+      fitAllDistricts();
+      updateAll();
+    });
+  }
+
+  function walkCoords(coords, fn) {
+    if (!coords) return;
+    if (typeof coords[0] === 'number') { fn(coords); return; }
+    coords.forEach(c => walkCoords(c, fn));
+  }
+
+  function allDistrictsBounds() {
+    const bounds = new maplibregl.LngLatBounds();
+    let has = false;
+    (ALL_DISTRICTS.features || []).forEach(f => {
+      walkCoords(f.geometry && f.geometry.coordinates, c => { bounds.extend(c); has = true; });
+    });
+    if (!has) {
+      (ALL_CELLS || []).forEach(c => walkCoords(c.g && c.g.coordinates, c2 => { bounds.extend(c2); has = true; }));
+    }
+    return has ? bounds : null;
+  }
+
+  function fitAllDistricts() {
+    const bounds = allDistrictsBounds();
+    if (bounds) map.fitBounds(bounds, { padding: 36, duration: 600 });
+  }
+
+  // 4. Обновление карты, KPI и графиков Plotly
+  function updateAll() {
+    let minP = Number(elPmin.value);
+    let maxP = Number(elPmax.value);
+    if (minP > maxP) { [minP, maxP] = [maxP, minP]; }
+    elPminLbl.textContent = minP.toLocaleString('ru-RU');
+    elPmaxLbl.textContent = maxP.toLocaleString('ru-RU');
+
+    const dist = elDistrict.value;
+    const onlyRel = elReliable.checked;
+    const mKey = elMetric.value;
+    const meta = METRICS[mKey];
+
+    const districtCells = ALL_CELLS.filter(c => dist === 'Все районы' || c.district === dist);
+    const activeCells = districtCells.filter(c => {
+      if (c.price === null || c.price === undefined) return false;
+      if (c.price < minP || c.price > maxP) return false;
+      if (onlyRel && !c.reliable) return false;
+      return true;
+    });
+
+    const pool = (mKey === 'green' || mKey === 'poi_density') ? districtCells : activeCells;
+    const vals = pool.map(c => c[mKey]).filter(v => v !== null && v !== undefined && !Number.isNaN(v));
+    const minV = vals.length ? quantile(vals, 0.05) : 0;
+    const maxV = vals.length ? quantile(vals, 0.95) : 1;
+
+    document.getElementById('legLabel').textContent = meta.label;
+    document.getElementById('legRamp').style.background = `linear-gradient(90deg, ${meta.stops.join(',')})`;
+    document.getElementById('legRange').textContent = vals.length
+      ? `${meta.fmt(minV)} — ${meta.fmt(maxV)}` : 'нет данных';
+
+    if (mapReady) {
+      const activeSet = new Set(activeCells.map(c => c.h3));
+      const features = districtCells.map(c => {
+        const val = c[mKey];
+        return {
+          type: 'Feature',
+          geometry: c.g,
+          properties: {
+            ...c,
+            active: activeSet.has(c.h3),
+            fillColor: (val !== null && val !== undefined) ? sampleRamp(val, meta.stops, minV, maxV) : '#cbd5e1'
+          }
+        };
+      });
+      map.getSource('h3-cells').setData({ type: 'FeatureCollection', features });
+
+      const districtsSrc = map.getSource('districts');
+      if (districtsSrc) districtsSrc.setData(ALL_DISTRICTS);
+
+      const pointFeatures = ALL_POINTS.features.filter(f => {
+        const p = f.properties || {};
+        if (dist !== 'Все районы' && p.district !== dist) return false;
+        if (p.price === null || p.price === undefined) return false;
+        if (p.price < minP || p.price > maxP) return false;
+        return true;
+      });
+      const listingsSrc = map.getSource('listings');
+      if (listingsSrc) listingsSrc.setData({ type: 'FeatureCollection', features: pointFeatures });
+
+      if (map.getLayer('listings-points')) {
+        map.setLayoutProperty('listings-points', 'visibility', elShowPoints.checked ? 'visible' : 'none');
+      }
+      if (map.getLayer('districts-outline')) {
+        map.setLayoutProperty('districts-outline', 'visibility', elShowDistricts.checked ? 'visible' : 'none');
+      }
+
+      if (dist !== lastDistrict) {
+        lastDistrict = dist;
+        if (dist === 'Все районы') {
+          fitAllDistricts();
+        } else if (districtCells.length) {
+          const bounds = new maplibregl.LngLatBounds();
+          districtCells.forEach(c => (c.g.coordinates[0] || []).forEach(pt => bounds.extend(pt)));
+          map.fitBounds(bounds, { padding: 36, duration: 600 });
+        }
+      }
+    }
+
+    // График 1: цена ↔ выбранная ось X
+    const xKey = elXmetric.value;
+    const xMeta = METRICS[xKey];
+    const validScat = activeCells.filter(c => c[xKey] !== null && c[xKey] !== undefined && c.price !== null && c.price !== undefined);
+    const xs = validScat.map(c => xMeta.scaleVal(c[xKey]));
+    const ys = validScat.map(c => c.price);
+    const colors = validScat.map(c => sampleRamp(
+      c[xKey], xMeta.stops,
+      quantile(validScat.map(d => d[xKey]), 0.05),
+      quantile(validScat.map(d => d[xKey]), 0.95)
+    ));
+
+    const traces = [{
+      x: xs, y: ys, mode: 'markers', type: 'scatter', name: 'Ячейки H3',
+      text: validScat.map(c => `${c.district}<br>Цена: ${Math.round(c.price).toLocaleString('ru-RU')} ₽/м²<br>${xMeta.label}: ${xMeta.fmt(c[xKey])}`),
+      hoverinfo: 'text',
+      marker: { size: 8, color: colors, line: { color: '#334155', width: 0.7 }, opacity: 0.9 }
+    }];
+
+    const trend = olsLine(xs, ys);
+    if (trend) {
+      traces.push({
+        x: trend.x, y: trend.y, mode: 'lines', type: 'scatter', name: 'Тренд (OLS)',
+        line: { color: '#1e293b', width: 1.8, dash: 'dash' }, hoverinfo: 'skip'
+      });
+    }
+
+    Plotly.react('scatter', traces, {
+      margin: { t: 8, r: 14, b: 42, l: 62 },
+      showlegend: false,
+      xaxis: { title: { text: xMeta.axis, font: { size: 11 } }, gridcolor: '#f1f5f9', zeroline: false },
+      yaxis: { title: { text: 'Цена, ₽/м²', font: { size: 11 } }, gridcolor: '#f1f5f9' },
+      plot_bgcolor: '#ffffff',
+      paper_bgcolor: '#ffffff'
+    }, { displayModeBar: false, responsive: true });
+
+    // График 2: корреляции
+    const corrItems = X_FACTORS.map(k => ({
+      label: METRICS[k].label.replace(/,.*$/, ''),
+      r: pearson(activeCells.map(c => c[k]), activeCells.map(c => c.price)),
+      accent: METRICS[k].accent
+    })).sort((a, b) => Math.abs(a.r) - Math.abs(b.r));
+
+    Plotly.react('corr', [{
+      type: 'bar', orientation: 'h',
+      x: corrItems.map(d => d.r),
+      y: corrItems.map(d => d.label),
+      text: corrItems.map(d => d.r.toFixed(2)),
+      textposition: 'outside',
+      cliponaxis: false,
+      marker: { color: corrItems.map(d => d.r >= 0 ? '#2b8cbe' : '#e34a33'), opacity: 0.88 },
+      hovertemplate: '%{y}: r = %{x:.3f}<extra></extra>'
+    }], {
+      margin: { t: 8, r: 38, b: 34, l: 165 },
+      xaxis: {
+        range: [-1, 1], zeroline: true, zerolinecolor: '#94a3b8', gridcolor: '#f1f5f9',
+        title: { text: 'Коэффициент корреляции r', font: { size: 11 } }
+      },
+      yaxis: { automargin: true, tickfont: { size: 11 } },
+      plot_bgcolor: '#ffffff',
+      paper_bgcolor: '#ffffff'
+    }, { displayModeBar: false, responsive: true });
+  }
+
+  function initControls() {
+    Object.values(METRICS).forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m.key;
+      opt.textContent = m.label;
+      elMetric.appendChild(opt);
+    });
+    elMetric.value = 'price';
+
+    X_FACTORS.forEach(k => {
+      const opt = document.createElement('option');
+      opt.value = k;
+      opt.textContent = METRICS[k].label;
+      elXmetric.appendChild(opt);
+    });
+    elXmetric.value = 'green';
+
+    const districts = ['Все районы', ...Array.from(new Set(ALL_CELLS.map(c => c.district).filter(Boolean))).sort()];
+    districts.forEach(d => {
+      const opt = document.createElement('option');
+      opt.value = d;
+      opt.textContent = d;
+      elDistrict.appendChild(opt);
+    });
+
+    const prices = ALL_CELLS.map(c => c.price).filter(v => v !== null && v !== undefined);
+    const absMinP = prices.length ? Math.floor(Math.min(...prices) / 5000) * 5000 : 50000;
+    const absMaxP = prices.length ? Math.ceil(Math.max(...prices) / 5000) * 5000 : 400000;
+    elPmin.min = elPmax.min = absMinP;
+    elPmin.max = elPmax.max = absMaxP;
+    elPmin.step = elPmax.step = 5000;
+    elPmin.value = absMinP;
+    elPmax.value = absMaxP;
+
+    [elMetric, elDistrict, elPmin, elPmax, elReliable, elXmetric, elShowPoints, elShowDistricts].forEach(el => {
+      el.addEventListener('input', updateAll);
+      el.addEventListener('change', updateAll);
+    });
+  }
+
+  function initResize() {
+    const onResize = () => {
+      if (mapReady && map) map.resize();
+      Plotly.Plots.resize('scatter');
+      Plotly.Plots.resize('corr');
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(onResize);
+      ['map', 'scatter', 'corr'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) ro.observe(el);
+      });
+    }
+    window.addEventListener('resize', onResize);
+  }
+
+  async function boot() {
+    if (window.NN_DATA) {
+      rawData = { cells: window.NN_DATA.cells || [] };
+      ALL_DISTRICTS = window.NN_DATA.districts || ALL_DISTRICTS;
+      ALL_POINTS = window.NN_DATA.points || ALL_POINTS;
+    } else {
+      // Фолбэк: если nn_data.js не подключён — пробуем fetch (работает по HTTP).
+      if (!rawData) {
+        const resp = await fetch('nn_cells.json');
+        rawData = await resp.json();
+      }
+      const [districtsResp, pointsResp] = await Promise.all([
+        fetch('nn_districts.geojson'),
+        fetch('nn_points.geojson')
+      ]);
+      ALL_DISTRICTS = await districtsResp.json();
+      ALL_POINTS = await pointsResp.json();
+    }
+    ALL_CELLS = (rawData.cells || []).filter(c => c && c.g);
+
+    if (!collectEls()) {
+      throw new Error('Не найдены элементы управления дашборда');
+    }
+    initControls();
+    await initMap();
+    initResize();
+  }
+
+  function onBootError(err) {
+    console.error('Не удалось загрузить данные дашборда:', err);
+    const box = document.getElementById('map');
+    if (box) box.innerHTML = '<div style="padding:16px;color:#b91c1c;">Не удалось загрузить данные дашборда. Проверьте, что рядом лежит nn_data.js (запустите build_dashboard_data.py).</div>';
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => boot().catch(onBootError));
+  } else {
+    boot().catch(onBootError);
+  }
+})();
+</script>
+```

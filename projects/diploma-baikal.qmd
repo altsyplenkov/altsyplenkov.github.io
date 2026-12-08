@@ -2,7 +2,7 @@
 title: "Постпирогенные леса Байкала"
 date: 2026-05-30
 categories: ["map", "Illustrator", "QGIS", "GEE", "ML", "Python"]
-image: ../images/baikal_ecosystems_MAIN.png
+image: ../images/Map_ecosystems.png
 description: >
   Картографирование последствий пожаров 2015 года и оценка структуры лесов ЦЭЗ оз. Байкал
 ---
@@ -24,7 +24,7 @@ description: >
     </p>
 
     <p>
-        Результатом работы стали две взаимосвязанные карты масштаба 1:1 500 000: первая локализует гари и описывает общую структуру поверхности, вторая — детализирует преобладающие породы на лесопокрытых территориях.
+        Результатом работы стали две взаимосвязанные карты масштаба 1:1 500 000. Первая локализует гари и описывает общую структуру поверхности, вторая — детализирует преобладающие породы на лесопокрытых территориях.
     </p>
 </div>
 ```
@@ -33,7 +33,7 @@ description: >
 
 ## Наземные экосистемы и землепользование
 
-![](../images/Map_ecosystems.png){fig-align="center"}
+![](../images/Map_ecosystems.png){fig-align="center"width="90%"}
 
 ```{=html}
 <div style="text-align: center; margin-top: 15px; margin-bottom: 20px;">
@@ -45,7 +45,7 @@ description: >
 
 ## Преобладающие породы
 
-![](../images/Map_species.png){fig-align="center"}
+![](../images/Map_species.png){fig-align="center"width="90%"}
 
 ```{=html}
 <div style="text-align: center; margin-top: 15px; margin-bottom: 20px;">
@@ -54,3 +54,8 @@ description: >
   </a>
 </div>
 ```
+:::
+
+**Использованное ПО**: Google Earth Engine, Python, QGIS, Adobe Illustrator
+
+**Роль**: Автор исследования, автор серии карт

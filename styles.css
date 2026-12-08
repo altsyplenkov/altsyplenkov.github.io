@@ -1,1 +1,17 @@
 /* css styles */
+
+/* KPI-карточки в дашборде «Зелёные зоны и стоимость жилья» */
+.nn-kpi {
+  padding: 4px 2px;
+}
+.nn-kpi-value {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #1f2933;
+}
+.nn-kpi-label {
+  font-size: 12px;
+  color: #66727f;
+  margin-top: 2px;
+}

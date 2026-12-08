@@ -28,5 +28,11 @@
   },
   "projects/diploma-baikal.qmd": {
     "diploma-baikal.html": "fbc28aa9"
+  },
+  "projects/dilijan-map.qmd": {
+    "dilijan-map.html": "f01431ab"
+  },
+  "projects/nn_green_housing.qmd": {
+    "nn_green_housing.html": "6c6a6d06"
   }
 }
