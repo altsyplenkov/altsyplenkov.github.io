@@ -35,7 +35,13 @@ include-in-header:
         border-radius: 8px;
         padding: 14px;
       }
-      .nn-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+      .nn-main {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 12px;
+        align-items: stretch;
+        min-width: 0;
+      }
       .nn-kpis {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -47,6 +53,8 @@ include-in-header:
         border-radius: 8px;
         padding: 12px;
         min-width: 0;
+        display: flex;
+        flex-direction: column;
       }
       .nn-card > h3 {
         margin: 0 0 8px;
@@ -65,7 +73,12 @@ include-in-header:
         font-size: 0.75rem; color: #64748b; line-height: 1.4;
         margin-top: 16px; padding-top: 12px; border-top: 1px solid #e2e8f0;
       }
-      #map { width: 100%; height: 480px; border-radius: 6px; }
+      #map {
+        width: 100%;
+        aspect-ratio: 1 / 1;
+        height: auto;
+        border-radius: 6px;
+      }
       .map-legend {
         display: flex; align-items: center; gap: 10px; padding-top: 8px;
         font-size: 0.8rem; color: #475569;
@@ -78,9 +91,21 @@ include-in-header:
         display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 0.82rem;
       }
       .inline-ctl select { max-width: 260px; }
-      #scatter { width: 100%; height: 280px; }
-      #corr { width: 100%; height: 280px; }
-      .nn-charts { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; }
+      .nn-charts {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+      }
+      .nn-charts .nn-card {
+        flex: 1 1 0;
+        min-height: 0;
+      }
+      #scatter, #corr {
+        width: 100%;
+        flex: 1 1 auto;
+        min-height: 220px;
+      }
       .maplibregl-popup-content {
         font-family: inherit; font-size: 12.5px; line-height: 1.45;
         padding: 10px 12px; border-radius: 8px;
@@ -91,11 +116,11 @@ include-in-header:
       .pop-grid span:nth-child(odd) { color: #64748b; }
       .pop-grid span:nth-child(even) { font-weight: 600; text-align: right; }
 
-      /* Растягиваем сетку Quarto на всю ширину окна с полями по 16px */
+      /* Растягиваем сетку Quarto на всю ширину окна с полями по 56px */
       @media (min-width: 992px) {
         html body #quarto-content.page-columns {
           grid-template-columns:
-            [screen-start] 56px   /* ← левое поле (было 16px) */
+            [screen-start] 56px
             [screen-start-inset page-start] 0px
             [page-start-inset] 0px
             [body-start-outset] 0px
@@ -103,7 +128,7 @@ include-in-header:
             [body-end] 0px
             [body-end-outset] 0px
             [page-end-inset] 0px
-            [page-end] 56px      /* ← правое поле (было 16px) */
+            [page-end] 56px
             [screen-end] !important;
           column-gap: 0px !important;
         }
@@ -116,11 +141,13 @@ include-in-header:
         }
       }
 
+      @media (max-width: 1150px) {
+        .nn-main { grid-template-columns: 1fr; }
+      }
       @media (max-width: 1000px) {
         .nn-layout { grid-template-columns: 1fr; }
         .nn-sidebar { position: static; }
         .nn-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        .nn-charts { grid-template-columns: 1fr; }
       }
       @media (max-width: 991.98px) {
         #quarto-content {
@@ -463,9 +490,8 @@ include-in-header:
         map.setFilter('h3-hover', ['==', ['get', 'h3'], '']);
       });
 
-      map.on('click', 'h3-fill', e => {
-        const p = e.features?.[0]?.properties;
-        if (!p) return;
+      // Вспомогательная функция для рендера попапа ячейки H3
+      function createH3Popup(p, lngLat, options = {}) {
         const priceTxt = p.price !== null && p.price !== undefined
           ? `${Math.round(Number(p.price)).toLocaleString('ru-RU')} ₽/м²` : 'нет данных';
         const parkTxt = p.park_time !== null && p.park_time !== undefined
@@ -478,9 +504,9 @@ include-in-header:
           ? `${Number(p.poi_density).toFixed(1)} ед./км²` : '—';
         const countTxt = p.listings_count !== null && p.listings_count !== undefined
           ? `${p.listings_count} (домов: ${p.buildings_count ?? '—'})` : '0';
-
-        new maplibregl.Popup({ maxWidth: '280px' })
-          .setLngLat(e.lngLat)
+      
+        return new maplibregl.Popup({ maxWidth: '280px', ...options })
+          .setLngLat(lngLat)
           .setHTML(`
             <div class="pop-title">${p.district || 'Район не указан'}</div>
             <div class="pop-h3">H3: ${p.h3}</div>
@@ -494,15 +520,30 @@ include-in-header:
             </div>
           `)
           .addTo(map);
+      }
+      
+      // 1. Клик по ячейке H3 (если кликнули мимо точек)
+      map.on('click', 'h3-fill', e => {
+        // Проверяем, не попали ли мы также в точку объявления, чтобы избежать дублей
+        const hitPoints = map.queryRenderedFeatures(e.point, { layers: ['listings-points'] });
+        if (hitPoints.length > 0) return;
+      
+        const p = e.features?.[0]?.properties;
+        if (!p) return;
+        createH3Popup(p, e.lngLat);
       });
-
+      
+      // 2. Клик по точке объявления (открывает попап точки И попап ячейки H3)
       map.on('click', 'listings-points', e => {
         const p = e.features?.[0]?.properties;
         if (!p) return;
+      
         const priceTxt = p.price !== null && p.price !== undefined
           ? `${Math.round(Number(p.price)).toLocaleString('ru-RU')} ₽/м²` : 'нет данных';
         const num = (v, d, suffix) => (v === null || v === undefined) ? '—' : `${Number(v).toFixed(d)}${suffix}`;
-        new maplibregl.Popup({ maxWidth: '280px' })
+      
+        // Попап объявления (открывается вверх от точки)
+        new maplibregl.Popup({ maxWidth: '280px', anchor: 'bottom' })
           .setLngLat(e.lngLat)
           .setHTML(`
             <div class="pop-title">Объявление</div>
@@ -518,7 +559,18 @@ include-in-header:
             </div>
           `)
           .addTo(map);
+      
+        // Ищем полигон H3 ровно под точкой клика
+        const h3Features = map.queryRenderedFeatures(e.point, { layers: ['h3-fill'] });
+        if (h3Features.length > 0) {
+          // Попап ячейки H3 (открывается вниз от точки, чтобы не перекрывать первый)
+          createH3Popup(h3Features[0].properties, e.lngLat, {
+            anchor: 'top',
+            offset: [0, 8]
+          });
+        }
       });
+
 
       mapReady = true;
       fitAllDistricts();
